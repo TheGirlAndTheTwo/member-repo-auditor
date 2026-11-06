@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" class="bg-slate-50 text-slate-900">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member Public Repo Auditor</title>
+</head>
+<body class="min-h-screen">
+  <header class="bg-white border-b px-6 py-3 flex items-center justify-between">
+    <h1 class="text-lg font-semibold">Member Public Repo Auditor</h1>
+    <div class="flex gap-2 text-sm" id="header-actions"></div>
+  </header>
+  <main class="p-6 space-y-4 max-w-[1600px] mx-auto">
+    <section id="ingest" class="grid md:grid-cols-2 gap-4"></section>
+    <div id="workspace" class="space-y-4 hidden">
+      <div id="banner"></div>
+      <div id="kpis" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+      <div id="noise" class="flex flex-wrap gap-2 items-center bg-white border rounded p-3 text-sm"></div>
+      <div id="filters" class="flex flex-wrap gap-2 items-center bg-white border rounded p-3 text-sm"></div>
+      <div id="bulk" class="flex flex-wrap gap-2 items-center bg-indigo-50 border border-indigo-200 rounded p-3 text-sm hidden"></div>
+      <div class="bg-white border rounded overflow-x-auto"><table class="w-full text-sm" id="table"></table></div>
+      <div id="more" class="text-center"></div>
+    </div>
+  </main>
+  <div id="modal-root"></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

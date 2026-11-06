@@ -1,0 +1,38 @@
+name: Scan public member repos
+on:
+  workflow_dispatch:
+    inputs:
+      target_type:
+        description: Target type
+        type: choice
+        options: [organization, enterprise]
+        default: organization
+      target_name:
+        description: Org login or Enterprise slug
+        type: string
+        required: true
+      github_token:
+        description: PAT with read:org / read:enterprise (prefer secret SCAN_TOKEN)
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:action
+      - id: scan
+        run: node dist-action/index.mjs
+        env:
+          INPUT_TARGET_TYPE: ${{ inputs.target_type }}
+          INPUT_TARGET_NAME: ${{ inputs.target_name }}
+          INPUT_GITHUB_TOKEN: ${{ secrets.SCAN_TOKEN || inputs.github_token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-repos-scan
+          path: public-repos-scan-*.csv

@@ -1,0 +1,18 @@
+name: Member Public Repo Auditor
+description: Scan public personal repositories of GitHub organization or enterprise members.
+inputs:
+  target_type: { description: 'organization or enterprise', required: true }
+  target_name: { description: 'Org login or enterprise slug', required: true }
+  github_token: { description: 'Classic PAT with read:org or read:enterprise', required: true }
+outputs:
+  csv_path: { description: 'Path of the generated CSV', value: '${{ steps.scan.outputs.csv_path }}' }
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      run: node "${{ github.action_path }}/dist-action/index.mjs"
+      env:
+        INPUT_TARGET_TYPE: ${{ inputs.target_type }}
+        INPUT_TARGET_NAME: ${{ inputs.target_name }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github_token }}
