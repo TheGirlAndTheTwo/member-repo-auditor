@@ -63,8 +63,13 @@ describe('heuristics', () => {
 
 describe('scanner', () => {
   it('filters bots and EMU', () => {
-    const m = filterMembers([{ login: 'bob' }, { login: 'dependabot[bot]' }, { login: 'eve_corp' }, { login: 'x', __typename: 'EnterpriseUserAccount' }, null]);
+    const m = filterMembers([{ login: 'bob' }, { login: 'dependabot[bot]' }, { login: 'eve_corp' }, null]);
     expect(m.map((x) => x.login)).toEqual(['bob']);
+  });
+  it('resolves enterprise accounts to their personal user', () => {
+    const acct = (user: { login: string; databaseId?: number } | null) => ({ __typename: 'EnterpriseUserAccount', user });
+    const m = filterMembers([acct({ login: 'alice', databaseId: 7 }), acct(null), acct({ login: 'eve_corp' }), { __typename: 'User', login: 'alice' }]);
+    expect(m).toEqual([{ login: 'alice', databaseId: 7 }]);
   });
   it('pages, maps repos, and sleeps on low rate limit', async () => {
     const rl = (remaining: number) => ({ remaining, resetAt: new Date(Date.now() + 1000).toISOString(), cost: 1 });

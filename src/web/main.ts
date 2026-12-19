@@ -112,6 +112,7 @@ async function startLiveScan(form: HTMLFormElement) {
   try {
     const res = await scanner.scan();
     scanning = null;
+    if (!res.records.length) message = `Scan finished: ${res.scannedMembers} members scanned (after bot/EMU filtering), no public repositories found.`;
     ingest(res.records, mode);
   } catch (e) {
     scanning = null;

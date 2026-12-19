@@ -47,7 +47,7 @@ const ENT_QUERY = `query($target: String!, $cursor: String) {
       nodes {
         __typename
         ... on User { login databaseId }
-        ... on EnterpriseUserAccount { login }
+        ... on EnterpriseUserAccount { user { login databaseId } }
       }
     }
   }
@@ -72,12 +72,16 @@ export function isExcludedLogin(login: string): boolean {
   return /\[bot\]/i.test(login) || login.includes('_');
 }
 
-export function filterMembers(nodes: Array<{ __typename?: string; login?: string; databaseId?: number } | null>): Member[] {
+type MemberNode = { __typename?: string; login?: string; databaseId?: number | null; user?: { login?: string; databaseId?: number | null } | null };
+
+export function filterMembers(nodes: Array<MemberNode | null>): Member[] {
   const out: Member[] = [];
-  for (const n of nodes) {
-    if (!n?.login) continue;
-    if (n.__typename === 'EnterpriseUserAccount') continue; // managed account, no public personal repos
-    if (isExcludedLogin(n.login)) continue;
+  const seen = new Set<string>();
+  for (const node of nodes) {
+    // Enterprise members usually come back as EnterpriseUserAccount; the personal account is the linked user.
+    const n = node?.__typename === 'EnterpriseUserAccount' ? node.user : node;
+    if (!n?.login || isExcludedLogin(n.login) || seen.has(n.login)) continue;
+    seen.add(n.login);
     out.push({ login: n.login, databaseId: n.databaseId ?? null });
   }
   return out;
