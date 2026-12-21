@@ -4,7 +4,7 @@ const t = (s: string) => (s ? new Date(s).getTime() : NaN);
 
 export interface MergeSummary { added: number; updatedSinceReview: number; removed: number }
 
-export function mergeScans(base: Row[], scan: RepoRecord[]): { rows: Row[]; summary: MergeSummary } {
+export function mergeScans(base: Row[], scan: RepoRecord[], incompleteMembers: ReadonlySet<string> = new Set()): { rows: Row[]; summary: MergeSummary } {
   const baseById = new Map(base.map((r) => [r.repo_id, r]));
   const seen = new Set<string>();
   const rows: Row[] = [];
@@ -47,6 +47,10 @@ export function mergeScans(base: Row[], scan: RepoRecord[]): { rows: Row[]; summ
   }
   for (const b of base) {
     if (seen.has(b.repo_id)) continue;
+    if (incompleteMembers.has(b.user_login)) {
+      rows.push({ ...b });
+      continue;
+    }
     summary.removed++;
     rows.push({ ...b, diff_status: 'REMOVED' });
   }

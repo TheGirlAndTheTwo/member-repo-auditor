@@ -29,7 +29,7 @@ async function main() {
   writeFileSync(file, toCsv(result.records));
   console.log(`Wrote ${result.records.length} rows to ${file}`);
 
-  const md = buildSummary(result.records, result.scannedMembers, result.membersWithRepos, `${targetType} ${target}`);
+  const md = buildSummary(result.records, result.scannedMembers, result.membersWithRepos, `${targetType} ${target}`, result.failedLookups);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   else console.log(md);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `csv_path=${file}\n`);

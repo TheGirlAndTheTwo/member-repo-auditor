@@ -5,6 +5,7 @@ import { mergeScans, type MergeSummary } from '../shared/merge';
 import { Scanner, type TargetType } from '../shared/scanner';
 import { applyFilters, defaultFilters, needsAttention, type Filters } from './filters';
 import { clearDraft, loadDraft, saveDraft } from './store';
+import { scanMessage } from './scan';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -24,9 +25,9 @@ const persist = () => { saveDraft(rows).catch(() => {}); };
 const hasBase = () => rows.length > 0;
 
 // ---------- Ingestion ----------
-function ingest(scan: RepoRecord[], mode: 'base' | 'merge') {
+function ingest(scan: RepoRecord[], mode: 'base' | 'merge', incompleteMembers: ReadonlySet<string> = new Set()) {
   if (mode === 'merge' && hasBase()) {
-    const r = mergeScans(rows, scan);
+    const r = mergeScans(rows, scan, incompleteMembers);
     rows = r.rows;
     summary = r.summary;
   } else {
@@ -112,8 +113,8 @@ async function startLiveScan(form: HTMLFormElement) {
   try {
     const res = await scanner.scan();
     scanning = null;
-    if (!res.records.length) message = `Scan finished: ${res.scannedMembers} members scanned (after bot/EMU filtering), no public repositories found.`;
-    ingest(res.records, mode);
+    message = scanMessage(res);
+    ingest(res.records, mode, new Set(res.failedLookups.map((f) => f.login)));
   } catch (e) {
     scanning = null;
     message = (e as Error).name === 'AbortError' ? 'Scan cancelled.' : e instanceof Error ? e.message : String(e);
