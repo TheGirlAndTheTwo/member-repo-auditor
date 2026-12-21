@@ -54,6 +54,20 @@ describe('merge', () => {
     expect(rows.find((r) => r.repo_id === 'removed')?.diff_status).toBe('REMOVED');
     expect(summary.removed).toBe(1);
   });
+  it('compares failed member logins case-insensitively', () => {
+    const alice = rec({ user_login: 'Alice' });
+    const { rows, summary } = mergeScans([alice, rec({ repo_id: '2', user_login: 'bob' })], [], new Set(['alice']));
+    expect(rows[0]).toEqual(alice);
+    expect(rows[1].diff_status).toBe('REMOVED');
+    expect(summary.removed).toBe(1);
+  });
+  it('preserves all missing repositories when member enumeration is incomplete', () => {
+    const alice = rec({ user_login: 'alice' });
+    const bob = rec({ repo_id: '2', user_login: 'bob' });
+    const { rows, summary } = mergeScans([alice, bob], [rec({ repo_id: '3', user_login: 'alice' })], new Set(), true);
+    expect(rows).toEqual(expect.arrayContaining([alice, bob]));
+    expect(summary).toMatchObject({ added: 1, removed: 0 });
+  });
 });
 
 describe('heuristics', () => {
@@ -108,6 +122,32 @@ describe('scanner', () => {
   const repo = { databaseId: 1, name: 'r', url: 'https://github.com/alice/r', isFork: false, createdAt: '2024-01-01T00:00:00Z', pushedAt: null, diskUsage: 0, primaryLanguage: null, description: null };
   const page = (nodes: any[], hasNextPage = false) => ({ data: { user: { repositories: { nodes, pageInfo: { hasNextPage, endCursor: hasNextPage ? 'next' : null } } } } });
   const members = { data: { organization: { membersWithRole: { totalCount: 2, nodes: [{ login: 'alice' }, { login: 'bob' }], pageInfo: { hasNextPage: false, endCursor: null } } } } };
+
+  it('continues with partial member data, reports errors, and protects missing repositories', async () => {
+    const partial = { data: { enterprise: { members: { totalCount: 2, nodes: [{ __typename: 'User', login: 'alice' }, { __typename: 'EnterpriseUserAccount', user: null }], pageInfo: { hasNextPage: false, endCursor: null } } } }, errors: [{ message: 'Cannot read member' }] };
+    const queue = [partial, page([repo])];
+    const result = await new Scanner({
+      targetType: 'enterprise', target: 'e', token: 't',
+      fetchImpl: async () => new Response(JSON.stringify(queue.shift())),
+    }).scan();
+    expect(result.records.map((r) => r.user_login)).toEqual(['alice']);
+    expect(result.memberErrors).toEqual(['Cannot read member']);
+    expect(scanMessage(result)).toContain('Scan incomplete: could not retrieve the complete member list');
+    expect(scanMessage(result)).toContain('Cannot read member');
+    const bob = rec({ repo_id: '2', user_login: 'bob' });
+    expect(mergeScans([bob], result.records, new Set(), result.memberErrors.length > 0).rows).toContainEqual(bob);
+    expect(buildSummary(result.records, 1, 1, 'enterprise e', result.failedLookups, result.memberErrors)).toContain('Cannot read member');
+  });
+
+  it('does not report an empty partial member list as a successful scan', async () => {
+    const response = { data: { enterprise: { members: { totalCount: 1, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }, errors: [{ message: 'Member unavailable' }] };
+    const result = await new Scanner({
+      targetType: 'enterprise', target: 'e', token: 't',
+      fetchImpl: async () => new Response(JSON.stringify(response)),
+    }).scan();
+    expect(scanMessage(result)).toContain('Member unavailable');
+    expect(scanMessage(result)).not.toContain('Scan finished');
+  });
 
   it.each([
     { name: 'missing user', responses: [{ data: { user: null }, errors: [{ message: 'User unavailable' }] }], ids: ['2'], diagnostic: 'User unavailable' },

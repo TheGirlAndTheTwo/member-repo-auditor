@@ -4,7 +4,7 @@ import type { FailedLookup } from '../shared/scanner';
 
 const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
-export function buildSummary(records: RepoRecord[], totalMembers: number, membersWithRepos: number, title: string, failedLookups: FailedLookup[] = []): string {
+export function buildSummary(records: RepoRecord[], totalMembers: number, membersWithRepos: number, title: string, failedLookups: FailedLookup[] = [], memberErrors: string[] = []): string {
   const empty = records.filter(isEmptyRepo).length;
   const untouched = records.filter((r) => isUntouchedFork(r)).length;
   const modifiedForks = records.filter((r) => r.is_fork && !isUntouchedFork(r)).length;
@@ -17,6 +17,11 @@ export function buildSummary(records: RepoRecord[], totalMembers: number, member
 
   const L: string[] = [];
   L.push(`# Public Repo Audit: ${esc(title)}`, '');
+  if (memberErrors.length) {
+    L.push('**Scan incomplete: could not retrieve the complete member list. Results may be incomplete.**', '');
+    for (const error of memberErrors) L.push(`- ${esc(error)}`);
+    L.push('');
+  }
   if (failedLookups.length) {
     L.push(`**Scan incomplete: ${failedLookups.length} repository lookup(s) failed. Results may be incomplete.**`, '');
     for (const f of failedLookups) L.push(`- ${esc(f.login)}: ${esc(f.message)}`);

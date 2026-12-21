@@ -33,6 +33,7 @@ export interface ScanResult {
   scannedMembers: number;
   membersWithRepos: number;
   failedLookups: FailedLookup[];
+  memberErrors: string[];
 }
 
 interface RateLimit { remaining: number; resetAt: string; cost: number }
@@ -135,9 +136,10 @@ export class Scanner {
     }
   }
 
-  async listMembers(): Promise<{ members: Member[]; total: number }> {
+  async listMembers(): Promise<{ members: Member[]; total: number; memberErrors: string[] }> {
     const { targetType, target } = this.o;
     const members: Member[] = [];
+    const memberErrors: string[] = [];
     let total = 0;
     let cursor: string | null = null;
     for (;;) {
@@ -147,16 +149,17 @@ export class Scanner {
       const { data, errors } = res;
       const conn = targetType === 'organization' ? data?.organization?.membersWithRole : data?.enterprise?.members;
       if (!conn) throw new Error(`Could not read ${targetType} "${target}": ${errors?.map((e) => e.message).join('; ') || 'not found or insufficient token scope'}`);
+      if (errors?.length) memberErrors.push(...errors.map((e) => e.message));
       total = conn.totalCount;
       members.push(...filterMembers(conn.nodes));
       if (!conn.pageInfo.hasNextPage) break;
       cursor = conn.pageInfo.endCursor;
     }
-    return { members, total };
+    return { members, total, memberErrors };
   }
 
   async scan(): Promise<ScanResult> {
-    const { members, total } = await this.listMembers();
+    const { members, total, memberErrors } = await this.listMembers();
     this.o.onLog?.(`Found ${total} members (${members.length} after bot/EMU filtering)`);
     const records: RepoRecord[] = [];
     const failedLookups: FailedLookup[] = [];
@@ -214,6 +217,6 @@ export class Scanner {
       if (records.length > before) withRepos++;
       emit();
     }
-    return { records, totalMembers: members.length, scannedMembers: scanned, membersWithRepos: withRepos, failedLookups };
+    return { records, totalMembers: members.length, scannedMembers: scanned, membersWithRepos: withRepos, failedLookups, memberErrors };
   }
 }

@@ -11,6 +11,7 @@ Audit public personal repositories owned by members of a GitHub org/enterprise.
 - Download the CSV artifact and load it into the Pages app, or live-scan in the browser.
 - Enable Pages (Source: GitHub Actions) for `deploy-pages.yml`.
 - Repository lookup failures do not stop the scan. The browser and Action summary report incomplete results with per-member diagnostics. Live merges preserve existing repositories for affected members instead of marking them removed. CSV files contain repository rows only, not failure diagnostics.
+- If GitHub returns a partial member list with errors, the scan continues with available members and reports the errors. Live merges preserve all missing repositories because the affected members may be unknown.
 
 ## Dev
 `npm ci && npm test && npm run dev`

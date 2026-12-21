@@ -25,9 +25,9 @@ const persist = () => { saveDraft(rows).catch(() => {}); };
 const hasBase = () => rows.length > 0;
 
 // ---------- Ingestion ----------
-function ingest(scan: RepoRecord[], mode: 'base' | 'merge', incompleteMembers: ReadonlySet<string> = new Set()) {
+function ingest(scan: RepoRecord[], mode: 'base' | 'merge', incompleteMembers: ReadonlySet<string> = new Set(), preserveMissing = false) {
   if (mode === 'merge' && hasBase()) {
-    const r = mergeScans(rows, scan, incompleteMembers);
+    const r = mergeScans(rows, scan, incompleteMembers, preserveMissing);
     rows = r.rows;
     summary = r.summary;
   } else {
@@ -114,7 +114,7 @@ async function startLiveScan(form: HTMLFormElement) {
     const res = await scanner.scan();
     scanning = null;
     message = scanMessage(res);
-    ingest(res.records, mode, new Set(res.failedLookups.map((f) => f.login)));
+    ingest(res.records, mode, new Set(res.failedLookups.map((f) => f.login)), res.memberErrors.length > 0);
   } catch (e) {
     scanning = null;
     message = (e as Error).name === 'AbortError' ? 'Scan cancelled.' : e instanceof Error ? e.message : String(e);
