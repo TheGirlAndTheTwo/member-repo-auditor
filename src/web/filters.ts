@@ -14,6 +14,27 @@ export const defaultFilters = (): Filters => ({ q: '', triage: 'ALL', verified: 
 
 export const needsAttention = (r: Row) => r.triage_status === 'UNREVIEWED' || r.diff_status === 'UPDATED_SINCE_REVIEW';
 
+export interface MemberGroup {
+  login: string;
+  rows: Row[];
+  leaks: number;
+  attention: number;
+}
+
+/** Groups rows by member, riskiest first: potential leaks, then needs attention, then login A–Z. */
+export function groupByMember(rows: Row[]): MemberGroup[] {
+  const map = new Map<string, MemberGroup>();
+  for (const r of rows) {
+    let g = map.get(r.user_login);
+    if (!g) map.set(r.user_login, (g = { login: r.user_login, rows: [], leaks: 0, attention: 0 }));
+    g.rows.push(r);
+    if (r.triage_status === 'POTENTIAL_LEAK') g.leaks++;
+    if (needsAttention(r)) g.attention++;
+  }
+  return [...map.values()].sort((a, b) =>
+    b.leaks - a.leaks || b.attention - a.attention || a.login.localeCompare(b.login, undefined, { sensitivity: 'base' }));
+}
+
 export function applyFilters(rows: Row[], f: Filters): Row[] {
   const q = f.q.trim().toLowerCase();
   return rows.filter((r) => {

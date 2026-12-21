@@ -9,6 +9,7 @@ Audit public personal repositories owned by members of a GitHub org/enterprise.
 ## Usage
 - Run **Scan public member repos** (workflow_dispatch). Provide `SCAN_TOKEN` secret (classic PAT, `read:org` / `read:enterprise`) or the `github_token` input.
 - Download the CSV artifact and load it into the Pages app, or live-scan in the browser.
+- In the app, repos are grouped under collapsible per-member sections (riskiest members first; toggle **Group by member** for a flat table). The header button switches Light / Dark / System theme.
 - Enable Pages (Source: GitHub Actions) for `deploy-pages.yml`.
 
 ## Dev
