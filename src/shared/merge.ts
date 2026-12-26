@@ -4,8 +4,9 @@ const t = (s: string) => (s ? new Date(s).getTime() : NaN);
 
 export interface MergeSummary { added: number; updatedSinceReview: number; removed: number }
 
-export function mergeScans(base: Row[], scan: RepoRecord[]): { rows: Row[]; summary: MergeSummary } {
+export function mergeScans(base: Row[], scan: RepoRecord[], incompleteMembers: ReadonlySet<string> = new Set(), preserveMissing = false): { rows: Row[]; summary: MergeSummary } {
   const baseById = new Map(base.map((r) => [r.repo_id, r]));
+  const incompleteLogins = new Set([...incompleteMembers].map((login) => login.toLowerCase()));
   const seen = new Set<string>();
   const rows: Row[] = [];
   const summary: MergeSummary = { added: 0, updatedSinceReview: 0, removed: 0 };
@@ -47,6 +48,10 @@ export function mergeScans(base: Row[], scan: RepoRecord[]): { rows: Row[]; summ
   }
   for (const b of base) {
     if (seen.has(b.repo_id)) continue;
+    if (preserveMissing || incompleteLogins.has(b.user_login.toLowerCase())) {
+      rows.push({ ...b });
+      continue;
+    }
     summary.removed++;
     rows.push({ ...b, diff_status: 'REMOVED' });
   }
