@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseCsv, toCsv, type RepoRecord } from '../src/shared/schema';
+import { parseCsv, toCsv, type RepoRecord, type Row } from '../src/shared/schema';
 import { mergeScans } from '../src/shared/merge';
 import { autoTriage, isUntouchedFork } from '../src/shared/heuristics';
 import { filterMembers, Scanner } from '../src/shared/scanner';
 import { buildSummary } from '../src/action/summary';
+import { groupByMember } from '../src/web/filters';
 import { scanMessage } from '../src/web/scan';
 
 const rec = (o: Partial<RepoRecord> = {}): RepoRecord => ({
@@ -82,6 +83,21 @@ describe('heuristics', () => {
     expect(r.changed).toBe(1);
     expect(r.rows[0]).toMatchObject({ triage_status: 'SAFE', verified: true, last_reviewed_push: rows[0].pushed_at, notes: 'n [Auto: Empty Repo]' });
     expect(r.rows[1].triage_status).toBe('POTENTIAL_LEAK');
+  });
+});
+
+describe('groupByMember', () => {
+  it('groups and sorts riskiest first, then by login', () => {
+    const row = (id: string, user_login: string, o: Partial<RepoRecord> = {}): Row =>
+      ({ ...rec({ repo_id: id, user_login, triage_status: 'SAFE', ...o }), diff_status: 'UNCHANGED' });
+    const groups = groupByMember([
+      row('1', 'zed'), row('2', 'bob'), row('3', 'amy', { triage_status: 'UNREVIEWED' }),
+      row('4', 'carl', { triage_status: 'POTENTIAL_LEAK' }), row('5', 'Ann'), row('6', 'amy'),
+    ]);
+    expect(groups.map((g) => g.login)).toEqual(['carl', 'amy', 'Ann', 'bob', 'zed']);
+    expect(groups[0]).toMatchObject({ leaks: 1, attention: 0 });
+    expect(groups[1]).toMatchObject({ leaks: 0, attention: 1 });
+    expect(groups[1].rows.map((r) => r.repo_id)).toEqual(['3', '6']);
   });
 });
 

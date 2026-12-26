@@ -1,1 +1,9 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--color-slate-300); }
+  .dark { color-scheme: dark; }
+  .dark *, .dark ::after, .dark ::before, .dark ::backdrop, .dark ::file-selector-button { border-color: var(--color-slate-700); }
+}
