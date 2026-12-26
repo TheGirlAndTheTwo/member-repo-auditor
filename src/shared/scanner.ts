@@ -25,6 +25,17 @@ export interface ScanOptions {
 
 export interface Member { login: string; databaseId: number | null }
 
+export interface FailedLookup { login: string; message: string }
+
+export interface ScanResult {
+  records: RepoRecord[];
+  totalMembers: number;
+  scannedMembers: number;
+  membersWithRepos: number;
+  failedLookups: FailedLookup[];
+  memberErrors: string[];
+}
+
 interface RateLimit { remaining: number; resetAt: string; cost: number }
 
 const ORG_QUERY = `query($target: String!, $cursor: String) {
@@ -47,7 +58,7 @@ const ENT_QUERY = `query($target: String!, $cursor: String) {
       nodes {
         __typename
         ... on User { login databaseId }
-        ... on EnterpriseUserAccount { login }
+        ... on EnterpriseUserAccount { user { login databaseId } }
       }
     }
   }
@@ -72,12 +83,16 @@ export function isExcludedLogin(login: string): boolean {
   return /\[bot\]/i.test(login) || login.includes('_');
 }
 
-export function filterMembers(nodes: Array<{ __typename?: string; login?: string; databaseId?: number } | null>): Member[] {
+type MemberNode = { __typename?: string; login?: string; databaseId?: number | null; user?: { login?: string; databaseId?: number | null } | null };
+
+export function filterMembers(nodes: Array<MemberNode | null>): Member[] {
   const out: Member[] = [];
-  for (const n of nodes) {
-    if (!n?.login) continue;
-    if (n.__typename === 'EnterpriseUserAccount') continue; // managed account, no public personal repos
-    if (isExcludedLogin(n.login)) continue;
+  const seen = new Set<string>();
+  for (const node of nodes) {
+    // Enterprise members usually come back as EnterpriseUserAccount; the personal account is the linked user.
+    const n = node?.__typename === 'EnterpriseUserAccount' ? node.user : node;
+    if (!n?.login || isExcludedLogin(n.login) || seen.has(n.login)) continue;
+    seen.add(n.login);
     out.push({ login: n.login, databaseId: n.databaseId ?? null });
   }
   return out;
@@ -121,9 +136,10 @@ export class Scanner {
     }
   }
 
-  async listMembers(): Promise<{ members: Member[]; total: number }> {
+  async listMembers(): Promise<{ members: Member[]; total: number; memberErrors: string[] }> {
     const { targetType, target } = this.o;
     const members: Member[] = [];
+    const memberErrors: string[] = [];
     let total = 0;
     let cursor: string | null = null;
     for (;;) {
@@ -133,18 +149,24 @@ export class Scanner {
       const { data, errors } = res;
       const conn = targetType === 'organization' ? data?.organization?.membersWithRole : data?.enterprise?.members;
       if (!conn) throw new Error(`Could not read ${targetType} "${target}": ${errors?.map((e) => e.message).join('; ') || 'not found or insufficient token scope'}`);
+      if (errors?.length) memberErrors.push(...errors.map((e) => e.message));
       total = conn.totalCount;
       members.push(...filterMembers(conn.nodes));
       if (!conn.pageInfo.hasNextPage) break;
       cursor = conn.pageInfo.endCursor;
     }
-    return { members, total };
+    return { members, total, memberErrors };
   }
 
-  async scan(): Promise<{ records: RepoRecord[]; totalMembers: number; scannedMembers: number; membersWithRepos: number }> {
-    const { members, total } = await this.listMembers();
+  async scan(): Promise<ScanResult> {
+    const { members, total, memberErrors } = await this.listMembers();
     this.o.onLog?.(`Found ${total} members (${members.length} after bot/EMU filtering)`);
     const records: RepoRecord[] = [];
+    const failedLookups: FailedLookup[] = [];
+    const failed = (login: string, message: string) => {
+      failedLookups.push({ login, message });
+      this.o.onLog?.(`Incomplete lookup for ${login}: ${message}`);
+    };
     let scanned = 0;
     let withRepos = 0;
     const emit = () => this.o.onProgress?.({ scannedMembers: scanned, totalMembers: members.length, reposFound: records.length, rateLimitRemaining: this.remaining });
@@ -154,14 +176,21 @@ export class Scanner {
       let cursor: string | null = null;
       for (;;) {
         type RepoNode = { databaseId: number; name: string; url: string; isFork: boolean; createdAt: string; pushedAt: string | null; diskUsage: number | null; primaryLanguage: { name: string } | null; description: string | null };
-        const res: GqlResult<{ user: { repositories: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<RepoNode | null> } } | null }> = await this.gql(
-          REPO_QUERY, { login: m.login, repoCursor: cursor });
+        let res: GqlResult<{ user: { repositories: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<RepoNode | null> } } | null }>;
+        try {
+          res = await this.gql(REPO_QUERY, { login: m.login, repoCursor: cursor });
+        } catch (e) {
+          if (this.o.signal?.aborted || (e instanceof Error && e.name === 'AbortError')) throw e;
+          failed(m.login, e instanceof Error ? e.message : String(e));
+          break;
+        }
         const { data, errors } = res;
         const repos = data?.user?.repositories;
         if (!repos) {
-          this.o.onLog?.(`Skipping ${m.login}: ${errors?.map((e) => e.message).join('; ') || 'no data'}`);
+          failed(m.login, errors?.map((e) => e.message).join('; ') || 'no data');
           break;
         }
+        if (errors?.length) failed(m.login, errors.map((e) => e.message).join('; '));
         for (const r of repos.nodes) {
           if (!r) continue;
           records.push({
@@ -188,6 +217,6 @@ export class Scanner {
       if (records.length > before) withRepos++;
       emit();
     }
-    return { records, totalMembers: members.length, scannedMembers: scanned, membersWithRepos: withRepos };
+    return { records, totalMembers: members.length, scannedMembers: scanned, membersWithRepos: withRepos, failedLookups, memberErrors };
   }
 }
