@@ -13,3 +13,5 @@ Audit public personal repositories owned by members of a GitHub org/enterprise.
 
 ## Dev
 `npm ci && npm test && npm run dev`
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development checks and contribution guidance.
